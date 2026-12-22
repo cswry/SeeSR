@@ -353,10 +353,17 @@ class StableDiffusionControlNetPipeline(DiffusionPipeline, TextualInversionLoade
             if isinstance(self, TextualInversionLoaderMixin):
                 prompt = self.maybe_convert_prompt(prompt, self.tokenizer)
 
+            max_length = self.tokenizer.model_max_length
+            text_encoder_max_length = getattr(
+                self.text_encoder.config, "max_position_embeddings", None
+            )
+            if text_encoder_max_length is not None:
+                max_length = min(max_length, text_encoder_max_length)
+
             text_inputs = self.tokenizer(
                 prompt,
                 padding="max_length",
-                max_length=self.tokenizer.model_max_length,
+                max_length=max_length,
                 truncation=True,
                 return_tensors="pt",
             )
@@ -367,11 +374,11 @@ class StableDiffusionControlNetPipeline(DiffusionPipeline, TextualInversionLoade
                 text_input_ids, untruncated_ids
             ):
                 removed_text = self.tokenizer.batch_decode(
-                    untruncated_ids[:, self.tokenizer.model_max_length - 1 : -1]
+                    untruncated_ids[:, max_length - 1 : -1]
                 )
                 logger.warning(
                     "The following part of your input was truncated because CLIP can only handle sequences up to"
-                    f" {self.tokenizer.model_max_length} tokens: {removed_text}"
+                    f" {max_length} tokens: {removed_text}"
                 )
 
             if hasattr(self.text_encoder.config, "use_attention_mask") and self.text_encoder.config.use_attention_mask:
